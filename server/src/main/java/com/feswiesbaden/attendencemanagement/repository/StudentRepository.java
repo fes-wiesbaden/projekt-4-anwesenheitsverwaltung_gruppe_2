@@ -32,4 +32,5 @@ public interface StudentRepository extends JpaRepository<Student, UUID> {
                 OR s.classroom.id = (SELECT u.myClassroom.id FROM User u WHERE u.username = :username)
             """)
     List<Student> findStudentsByTeacherUsername(@Param("username") String username);
+    boolean existsByClassroom_Id(Long classroomId);
 }

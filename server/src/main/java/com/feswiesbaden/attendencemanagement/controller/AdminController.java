@@ -1,14 +1,16 @@
 package com.feswiesbaden.attendencemanagement.controller;
 
+import java.util.ArrayList;
 import java.util.Optional;
 import java.util.List;
 import java.util.UUID;
 
-import com.feswiesbaden.attendencemanagement.repository.ClassroomRepository;
-import com.feswiesbaden.attendencemanagement.repository.UserRepository;
+import com.feswiesbaden.attendencemanagement.repository.*;
+import com.feswiesbaden.attendencemanagement.service.UserService;
 import org.springframework.http.HttpStatus;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -27,8 +29,6 @@ import com.feswiesbaden.attendencemanagement.entity.Classroom;
 import com.feswiesbaden.attendencemanagement.entity.Student;
 import com.feswiesbaden.attendencemanagement.entity.Role;
 import com.feswiesbaden.attendencemanagement.entity.User;
-import com.feswiesbaden.attendencemanagement.repository.StudentRepository;
-import com.feswiesbaden.attendencemanagement.repository.AttendanceRepository;
 import com.feswiesbaden.attendencemanagement.service.AdminService;
 import com.feswiesbaden.attendencemanagement.service.ClassroomService;
 
@@ -49,6 +49,9 @@ public class AdminController {
     private final ClassroomService classroomService;
     private final SystemAuditLogService auditLogService;
     private final UserRepository userRepository;
+    private final TimetableRepository timetableRepository;
+    private final AttendanceSessionRepository attendanceSessionRepository;
+    private final UserService userService;
 
     @GetMapping("/users")
     public ResponseEntity<List<UserResponseDto>> getUsers() {
@@ -129,10 +132,22 @@ public class AdminController {
     }
 
     @DeleteMapping("/classroom/{classroomId}")
+    @Transactional
     public ResponseEntity<String> deleteClassroom(
             Authentication authentication,
             @PathVariable Long classroomId) {
 
+        User currentUser = userService.getCurrentUser(authentication);
+
+        if (currentUser == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body("Authentication required.");
+        }
+
+        if (currentUser.getRole() != Role.ADMIN) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body("Only administrators can delete classrooms.");
+        }
 
         Optional<Classroom> optionalClassroom =
                 classroomRepository.findById(classroomId);
@@ -142,9 +157,38 @@ public class AdminController {
                     .body("Classroom not found.");
         }
 
-        classroomRepository.delete(optionalClassroom.get());
+        Classroom classroom = optionalClassroom.get();
 
-        return ResponseEntity.ok("Classroom deleted successfully.");
+        List<String> dependencies = new ArrayList<>();
+
+        if (studentRepository.existsByClassroom_Id(classroomId)) {
+            dependencies.add("students");
+        }
+
+        if (!dependencies.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.CONFLICT)
+                    .body("Cannot delete classroom '" +
+                            classroom.getClassroomName() +
+                            "'. It still has: " +
+                            String.join(", ", dependencies) + ".");
+        }
+
+        auditLogService.record(
+                authentication.getName(),
+                "CLASSROOM_DELETED",
+                "CLASSROOM",
+                classroomId.toString(),
+                "Deleted classroom " + classroom.getClassroomName(),
+                classroom.getClassroomName(),
+                null
+        );
+
+        classroomRepository.delete(classroom);
+
+        return ResponseEntity.ok(
+                "Classroom '" + classroom.getClassroomName() +
+                        "' deleted successfully."
+        );
     }
 
 

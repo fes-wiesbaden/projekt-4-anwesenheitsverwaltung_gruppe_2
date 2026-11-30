@@ -23,4 +23,5 @@ public interface AttendanceSessionRepository extends JpaRepository<AttendanceSes
     List<AttendanceSession> findByStatusAndScheduledEndLessThanEqual(AttendanceSessionStatus status, LocalDateTime scheduledEnd);
     List<AttendanceSession> findByTimetable_Classroom_IdAndSessionDateBetweenOrderBySessionDateDesc(
             Long classroomId, LocalDate from, LocalDate to);
+    boolean existsByTimetable_Classroom_Id(Long classroomId);
 }
