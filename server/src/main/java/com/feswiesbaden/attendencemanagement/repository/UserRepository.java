@@ -17,5 +17,4 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     boolean existsByUsername(String username);
     @Query("SELECT c FROM User u JOIN u.classes c WHERE u.id = :userId")
     List<String> getAvailableClassrooms(@Param("userId") UUID userId);
-    boolean existsByClassrooms_Id(Long classroomId);
 }
