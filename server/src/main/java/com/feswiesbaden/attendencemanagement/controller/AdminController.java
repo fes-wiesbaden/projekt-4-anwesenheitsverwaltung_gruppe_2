@@ -114,6 +114,13 @@ public class AdminController {
         if (attendanceRepository.existsByStudent_Id(id)) {
             return ResponseEntity.status(HttpStatus.CONFLICT).build();
         }
+
+        Classroom classroom = teacher.getMyClassroom();
+        if(classroom != null){
+            teacher.setMyClassroom(null);
+            classroomRepository.save(classroom);
+        }
+
         auditLogService.record(auth.getName(), "TEACHER_DELETED", "TEACHER", id.toString(),
                 "Deleted teacher " + teacher.getUsername(), teacher.getUsername() + "|" + teacher.getDisplayName(), null);
         userRepository.save(teacher);
