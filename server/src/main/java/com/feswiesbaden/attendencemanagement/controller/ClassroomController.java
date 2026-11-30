@@ -3,6 +3,7 @@ package com.feswiesbaden.attendencemanagement.controller;
 import java.time.LocalDate;
 import java.util.List;
 
+import com.feswiesbaden.attendencemanagement.service.SystemAuditLogService;
 import org.springframework.format.annotation.DateTimeFormat;
 import com.feswiesbaden.attendencemanagement.dto.requests.CreateClassroomDto;
 import com.feswiesbaden.attendencemanagement.entity.Classroom;
@@ -38,14 +39,12 @@ import java.util.UUID;
 public class ClassroomController {
 
     private final RoomRepository roomRepository;
-
     private final ClassroomRepository classroomRepository;
-
     private final StudentRepository studentRepository;
-
     private final UserRepository userRepository;
-
     private final ClassroomService classroomService;
+    private final SystemAuditLogService auditLogService;
+
 
     private User getCurrentUser(Authentication authentication) {
         return userRepository.findByUsername(authentication.getName());
@@ -105,6 +104,63 @@ public class ClassroomController {
         student.setClassroom(classroom);
         studentRepository.save(student);
         return ResponseEntity.ok("Saved");
+    }
+
+    @DeleteMapping("/{studentId}/{classroomId}")
+    public ResponseEntity<String> removeStudent(
+            @PathVariable UUID studentId,
+            @PathVariable Long classroomId,
+            Authentication authentication) {
+
+        User user = getCurrentUser(authentication);
+
+        if (user == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+
+        Optional<Student> existingStudent = studentRepository.findById(studentId);
+
+        if (existingStudent.isEmpty()) {
+            return ResponseEntity.notFound().build();
+        }
+
+        Optional<Classroom> existingClassroom = classroomRepository.findById(classroomId);
+
+        if (existingClassroom.isEmpty()) {
+            return ResponseEntity.notFound().build();
+        }
+
+        Student student = existingStudent.get();
+        Classroom classroom = existingClassroom.get();
+
+        if (student.getClassroom() == null ||
+                !student.getClassroom().getId().equals(classroomId)) {
+            return ResponseEntity.badRequest().body("Student is not assigned to this classroom");
+        }
+
+        if (!classroomService.hasAccess(user, classroom)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+        }
+
+        student.setClassroom(null);
+        studentRepository.save(student);
+
+        auditLogService.record(
+                authentication.getName(),
+                "STUDENT_REMOVED_FROM_CLASSROOM",
+                "CLASSROOM",
+                classroom.getId().toString(),
+                "Removed student " + student.getUsername() +
+                        " from classroom " + classroom.getClassroomName(),
+                student.getUsername() + "|" + student.getDisplayName() +
+                        "|" + classroom.getClassroomName(),
+                student.getUsername() + "|" + student.getDisplayName() + "|NO_CLASSROOM"
+        );
+
+        return ResponseEntity.ok(
+                "Student " + student.getDisplayName() + " was removed from classroom "
+                        + classroom.getClassroomName()
+        );
     }
 
     @GetMapping("/my")
