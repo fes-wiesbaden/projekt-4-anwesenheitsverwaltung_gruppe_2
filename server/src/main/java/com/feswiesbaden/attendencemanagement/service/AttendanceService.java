@@ -63,7 +63,7 @@ public class AttendanceService {
         if (!card.isActive()) return ScanResult.noTime(ScanResult.CARD_INACTIVE);
         Student student = studentRepository.findByRfidChip_Id(card.getId());
         if (student == null) return ScanResult.noTime(ScanResult.NOT_ASSIGNED);
-        if (student.getClassroom() == null) return ScanResult.noTime(ScanResult.NOT_ASSIGNED);
+        if (student.getClassroom() == null) return ScanResult.noTime(ScanResult.CLASS_NOT_ASSIGNED);
 
         LocalDateTime now = LocalDateTime.now(ZoneId.of(attendanceZone));
         AttendanceSession session = sessionService.getActiveSession(student.getClassroom(), now).orElse(null);
@@ -122,6 +122,7 @@ public class AttendanceService {
         public static final String ALREADY_CHECKED_IN = "ALREADY_CHECKED_IN";
         public static final String UNKNOWN_CARD = "UNKNOWN_CARD";
         public static final String NOT_ASSIGNED = "NOT_ASSIGNED";
+        public static final String CLASS_NOT_ASSIGNED = "CLASS_NOT_ASSIGNED";
         public static final String NO_ACTIVE_SESSION = "NO_ACTIVE_SESSION";
         public static final String SESSION_CLOSED = "SESSION_CLOSED";
         public static final String CARD_INACTIVE = "CARD_INACTIVE";
