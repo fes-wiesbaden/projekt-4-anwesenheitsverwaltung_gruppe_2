@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 
 import type {
+  ApiClassroomRef,
   ApiStudent,
   ApiTimetableEntry,
 } from "../types/api";
@@ -12,22 +13,44 @@ import {
   sortTimetable,
 } from "./classSummary";
 
+const room = {
+  id: 1,
+  roomName: "Klassenraum 101",
+  roomNumber: "R101",
+};
+
+const classroom = (
+  id: number,
+  className: string,
+  classroomRoom: ApiClassroomRef["room"] = null,
+): ApiClassroomRef => ({
+  id,
+  classroomName: className,
+  room: classroomRoom,
+});
+
 const student = (
   id: string,
+  classroomId: number,
   className: string,
 ): ApiStudent => ({
   id,
   displayName: id,
   username: id,
   classroom: {
-    id: 1,
+    id: classroomId,
     classroomName: className,
-    room: {
-      id: 1,
-      roomName: "Klassenraum 101",
-      roomNumber: "R101",
-    },
+    room,
   },
+});
+
+const studentWithoutClass = (
+  id: string,
+): ApiStudent => ({
+  id,
+  displayName: id,
+  username: id,
+  classroom: null,
 });
 
 const entry = (
@@ -44,10 +67,10 @@ const entry = (
 describe("buildClassSummaries", () => {
   it("zählt Schüler und übernimmt Klasseninformationen", () => {
     const result = buildClassSummaries(
-      ["10A"],
+      [classroom(1, "10A", room)],
       [
-        student("a", "10A"),
-        student("b", "10A"),
+        student("a", 1, "10A"),
+        student("b", 1, "10A"),
       ],
     );
 
@@ -61,13 +84,13 @@ describe("buildClassSummaries", () => {
 
   it("behandelt Klassen ohne sichtbare Schüler", () => {
     const result = buildClassSummaries(
-      ["10B"],
-      [student("a", "10A")],
+      [classroom(2, "10B")],
+      [student("a", 1, "10A"), studentWithoutClass("c")],
     );
 
     expect(result[0]).toEqual({
       name: "10B",
-      id: null,
+      id: 2,
       roomLabel: "Nicht angegeben",
       studentCount: 0,
     });

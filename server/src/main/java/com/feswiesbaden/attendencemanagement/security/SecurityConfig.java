@@ -36,7 +36,7 @@ public class SecurityConfig {
     private final JwtAuthFilter jwtAuthFilter;
     private final UserDetailsService userDetailsService;
 
-    @Value("${app.cors.allowed-origins:http://localhost:5173, http://10.93.130.21:5173 }")
+    @Value("${app.cors.allowed-origins:http://localhost:5173, http://10.93.130.21:5173, http://attendance-manager.local:5173 }")
     private String allowedOrigins;
 
     @Bean
@@ -70,8 +70,6 @@ public class SecurityConfig {
                         .requestMatchers("/api/auth/me").authenticated()
                         .requestMatchers("/api/auth/test", "/api/auth/login").permitAll()
                         .requestMatchers("/api/auth/admin/**").hasRole("ADMIN")
-                        .requestMatchers("/api/student/**").permitAll()
-                        .requestMatchers("/api/rfid/**").permitAll()
                         .requestMatchers("/api/classroom/**").authenticated()
                         .requestMatchers("/error").permitAll()
                         .anyRequest().authenticated())

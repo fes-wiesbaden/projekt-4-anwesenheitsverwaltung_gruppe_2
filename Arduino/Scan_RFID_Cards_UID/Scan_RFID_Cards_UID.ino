@@ -3,139 +3,148 @@
 #include <WiFi.h>
 #include <PubSubClient.h>
 #include <DIYables_LCD_I2C.h>
+#include <time.h>
 
-// ---------- WiFi & MQTT ----------
+// ---------------- CONFIGURATION ----------------
+
 const char* WIFI_SSID = "FES-SuS";
 const char* WIFI_PASSWORD = "SuS-WLAN!Key24";
 
-const char MQTT_BROKER_ADRRESS[] = "10.93.137.8";
-const int MQTT_PORT = 1883;
-const char MQTT_CLIENT_ID[] = "esp32-rfid-reader";
-const char MQTT_USERNAME[] = "";
-const char MQTT_PASSWORD[] = "";
+const char* MQTT_BROKER_ADDRESS = "attendance-manager.local";
+const uint16_t MQTT_PORT = 1883;
+const char* MQTT_CLIENT_ID = "esp32-rfid-reader";
+const char* MQTT_USERNAME = "";
+const char* MQTT_PASSWORD = "";
 
-const char* topic_pub = "attendance/esp32/status";
-const char* topic_sub = "attendance/esp32/commands";
-const char* topic_set_command = "attendance/server/setRfid";
-const char* topic_set_result = "attendance/server/setResult";
-const char* topic_scan = "attendance/reader/scan";
-const char* topic_scan_result = "attendance/server/scanResult";
+// Germany: CET/CEST with automatic daylight-saving changes.
+const char* TZ_INFO = "CET-1CEST,M3.5.0,M10.5.0/3";
 
-const int SCAN_COOLDOWN_MS = 2000;
-const int SCAN_RESULT_TIMEOUT_MS = 5000;
+// MQTT topics (kept from your original sketch)
+const char* TOPIC_STATUS      = "attendance/esp32/status";
+const char* TOPIC_COMMANDS    = "attendance/esp32/commands";
+const char* TOPIC_SET_COMMAND = "attendance/server/setRfid";
+const char* TOPIC_SET_RESULT  = "attendance/server/setResult";
+const char* TOPIC_SET_CARD    = "attendance/reader/set";
+const char* TOPIC_SCAN        = "attendance/reader/scan";
+const char* TOPIC_SCAN_RESULT = "attendance/server/scanResult";
 
-// ------------ LCD------------------
-DIYables_LCD_I2C lcd(0x27, 16, 2);  // I2C address 0x27, 16 column and 2 rows
+// Timing
+const unsigned long SCAN_COOLDOWN_MS       = 2000;
+const unsigned long SCAN_RESULT_TIMEOUT_MS = 7000;
+const unsigned long SET_MODE_TIMEOUT_MS    = 30000;
+const unsigned long RESULT_DISPLAY_MS      = 3000;
+const unsigned long ERROR_DISPLAY_MS       = 2500;
+const unsigned long WIFI_RETRY_MS          = 10000;
+const unsigned long MQTT_RETRY_MS          = 5000;
 
-#define SS_PIN 5    // ESP32 pin GPIO5
-#define RST_PIN 27  // ESP32 pin GPIO27
-
+// Hardware
+DIYables_LCD_I2C lcd(0x27, 16, 2);
+#define SS_PIN  5
+#define RST_PIN 27
 MFRC522 rfid(SS_PIN, RST_PIN);
 
-enum Mode { MODE_NONE,
-            MODE_SET };
-Mode currentMode = MODE_NONE;
-String pendingRequestId = "";
+WiFiClient espClient;
+PubSubClient mqtt(espClient);
 
-unsigned long lastScanTime = 0;
+// ---------------- STATE ----------------
+
+enum ReaderMode { MODE_NORMAL, MODE_SET };
+ReaderMode currentMode = MODE_NORMAL;
+
+enum DisplayMode { DISPLAY_CLOCK, DISPLAY_MESSAGE };
+DisplayMode displayMode = DISPLAY_CLOCK;
+
+String pendingRequestId = "";
 bool scanPending = false;
 unsigned long scanPendingSince = 0;
 
-WiFiClient espClient;
-PubSubClient client(espClient);
+bool hasScannedBefore = false;
+unsigned long lastScanTime = 0;
+unsigned long setModeSince = 0;
 
+String currentLine1 = "";
+String currentLine2 = "";
+bool messageHasTimeout = false;
+unsigned long messageUntil = 0;
 
-void lcd_write(const char* text, const char* text2 = nullptr) {
-  lcd.clear();
-  lcd.setCursor(0, 0);
+unsigned long lastWifiAttempt = 0;
+unsigned long lastMqttAttempt = 0;
+bool wifiWasConnected = false;
 
-  String line1 = String(text);
+int lastDisplayedSecond = -1;
 
-  if (text2 == nullptr || strlen(text2) == 0) {
-    if (line1.length() <= 16) {
-      lcd.print(line1.c_str());
-      return;
-    }
-    lcd.print(line1.substring(0, 16).c_str());
-    lcd.setCursor(0, 1);
-    lcd.print(line1.substring(16, 32).c_str());
-    return;
-  }
+// ---------------- DECLARATIONS ----------------
 
-  if (line1.length() > 16) {
-    line1 = line1.substring(0, 16);
-  }
-  lcd.print(line1.c_str());
+void beginWifi();
+void maintainWifi();
+void maintainMqtt();
+void mqttCallback(char* topic, byte* payload, unsigned int length);
+void handleMqttMessage(const String& topic, const String& message);
+void subscribeMqttTopics();
+void handleCardRead(const String& uid);
+void showMessage(const String& line1, const String& line2 = "",
+                 unsigned long durationMs = 0);
+void showClockImmediately();
+void updateDisplay();
+void updateClockDisplay();
+String extractJsonField(const String& json, const String& field);
 
-  String line2 = String(text2);
-  if (line2.length() > 16) {
-    line2 = line2.substring(0, 16);
-  }
-  lcd.setCursor(0, 1);
-  lcd.print(line2.c_str());
-}
-
-String extractJsonField(const String& json, const String& field) {
-  String key = "\"" + field + "\"";
-  int start = json.indexOf(key);
-  if (start < 0) return "";
-  start = json.indexOf(':', start + key.length());
-  if (start < 0) return "";
-  start++;
-  while (start < (int)json.length() && json[start] == ' ') start++;
-  if (start >= (int)json.length()) return "";
-
-  if (json[start] == '"') {
-    int end = json.indexOf('"', start + 1);
-    if (end < 0) return "";
-    return json.substring(start + 1, end);
-  }
-
-  int end = json.indexOf(',', start);
-  if (end < 0) end = json.indexOf('}', start);
-  if (end < 0) end = json.length();
-  String value = json.substring(start, end);
-  value.trim();
-  return value;
-}
+// ---------------- SETUP ----------------
 
 void setup() {
-
   Serial.begin(115200);
+  delay(100);
+
+  lcd.init();
+  lcd.backlight();
+  showMessage("Starting reader", "Please wait", 0);
+
   SPI.begin();
   rfid.PCD_Init();
 
-  // init LCD
-  lcd.init();
-  lcd.backlight();
+  mqtt.setServer(MQTT_BROKER_ADDRESS, MQTT_PORT);
+  mqtt.setCallback(mqttCallback);
+  mqtt.setKeepAlive(30);
+  mqtt.setSocketTimeout(2);
 
-  lcd_write("Attendance", "Managment");
-  delay(2000);
+  beginWifi();
 
-  // setup WIFI
-  setupWifi();
+  // ESP32 system time uses the configured local timezone and NTP servers.
+  configTzTime(TZ_INFO, "pool.ntp.org", "time.nist.gov", "time.google.com");
 
-  // setup MQTT
-  setup_mqtt();
-
-  Serial.println("System ready. Tap a card.");
-  lcd_write("Tap your card");
+  Serial.println("RFID attendance reader starting.");
 }
 
-void loop() {
-  loop_mqtt();
+// ---------------- MAIN LOOP ----------------
 
-  if (scanPending && millis() - scanPendingSince > SCAN_RESULT_TIMEOUT_MS) {
+void loop() {
+  maintainWifi();
+  maintainMqtt();
+
+  if (mqtt.connected()) {
+    mqtt.loop();
+  }
+
+  const unsigned long now = millis();
+
+  if (scanPending && now - scanPendingSince >= SCAN_RESULT_TIMEOUT_MS) {
     scanPending = false;
-    lcd_write("No response from", "server!");
-    delay(2000);
-    lcd_write("Tap your card");
+    showMessage("No server reply", "Please try again", ERROR_DISPLAY_MS);
+  }
+
+  if (currentMode == MODE_SET &&
+      now - setModeSince >= SET_MODE_TIMEOUT_MS) {
+    currentMode = MODE_NORMAL;
+    pendingRequestId = "";
+    showMessage("RFID setup", "Timed out", ERROR_DISPLAY_MS);
   }
 
   if (rfid.PICC_IsNewCardPresent() && rfid.PICC_ReadCardSerial()) {
-    String uid = "";
+    String uid;
+    uid.reserve(rfid.uid.size * 2);
+
     for (byte i = 0; i < rfid.uid.size; i++) {
-      uid += String(rfid.uid.uidByte[i] < 0x10 ? "0" : "");
+      if (rfid.uid.uidByte[i] < 0x10) uid += '0';
       uid += String(rfid.uid.uidByte[i], HEX);
     }
     uid.toUpperCase();
@@ -145,172 +154,340 @@ void loop() {
     rfid.PICC_HaltA();
     rfid.PCD_StopCrypto1();
   }
+
+  updateDisplay();
+  delay(2);
 }
 
-void handleCardRead(const String& uid) {
-  unsigned long now = millis();
-  if (now - lastScanTime < SCAN_COOLDOWN_MS) {
-    return;
-  }
-  lastScanTime = now;
+// ---------------- WI-FI ----------------
 
-  if (currentMode == MODE_SET) {
-    currentMode = MODE_NONE;
-
-    Serial.print("SET -> UID: ");
-    Serial.println(uid);
-
-    lcd_write("Saving card...");
-    delay(1000);
-
-    String setMsg = "{\"requestId\":\"" + pendingRequestId + "\",\"uid\":\"" + uid + "\"}";
-    client.publish("attendance/reader/set", setMsg.c_str(), false);
-    pendingRequestId = "";
-    return;
-  }
-
-  Serial.print("SCAN -> UID: ");
-  Serial.println(uid);
-
-  lcd_write("Checking...");
-  scanPending = true;
-  scanPendingSince = now;
-  client.publish(topic_scan, uid.c_str(), false);
-}
-
-void setupWifi() {
-  delay(20);
-  Serial.print("Connecting to WIFI: ");
-  lcd_write("Connecting to", WIFI_SSID);
-  Serial.println(WIFI_SSID);
+void beginWifi() {
+  WiFi.mode(WIFI_STA);
+  WiFi.setAutoReconnect(true);
   WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+  lastWifiAttempt = millis();
 
-  while (WiFi.status() != WL_CONNECTED) {
-    delay(500);
-    Serial.print(".");
-    lcd_write(".");
-  }
-
-  Serial.println();
-  Serial.print("Wifi connected, IP: ");
-  lcd_write("Wifi connected");
-  delay(1000);
-  Serial.println(WiFi.localIP());
+  Serial.print("Connecting to Wi-Fi: ");
+  Serial.println(WIFI_SSID);
+  showMessage("Connecting WiFi", "", 0);
 }
 
+void maintainWifi() {
+  const bool connected = (WiFi.status() == WL_CONNECTED);
 
-void mqtt_callback(char* topic, byte* payload, unsigned int length) {
-  Serial.print("Message arrived on topic: ");
-  Serial.println(topic);
+  if (connected && !wifiWasConnected) {
+    wifiWasConnected = true;
+    Serial.print("Wi-Fi connected. IP: ");
+    Serial.println(WiFi.localIP());
 
-  String msg;
+    if (displayMode == DISPLAY_MESSAGE &&
+        currentLine1 == "Connecting WiFi") {
+      showMessage("WiFi connected", "", 1200);
+    }
+    return;
+  }
+
+  if (!connected && wifiWasConnected) {
+    wifiWasConnected = false;
+    Serial.println("Wi-Fi connection lost.");
+    showMessage("WiFi disconnected", "Reconnecting...", 2000);
+  }
+
+  if (connected) return;
+
+  if (millis() - lastWifiAttempt >= WIFI_RETRY_MS) {
+    lastWifiAttempt = millis();
+    Serial.println("Retrying Wi-Fi...");
+    WiFi.disconnect();
+    WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+  }
+}
+
+// ---------------- MQTT ----------------
+
+void maintainMqtt() {
+  if (WiFi.status() != WL_CONNECTED || mqtt.connected()) return;
+  if (millis() - lastMqttAttempt < MQTT_RETRY_MS) return;
+
+  lastMqttAttempt = millis();
+
+  Serial.print("Connecting to MQTT ");
+  Serial.print(MQTT_BROKER_ADDRESS);
+  Serial.print(":");
+  Serial.println(MQTT_PORT);
+
+  bool connected;
+  if (MQTT_USERNAME != nullptr && strlen(MQTT_USERNAME) > 0) {
+    connected = mqtt.connect(MQTT_CLIENT_ID, MQTT_USERNAME, MQTT_PASSWORD);
+  } else {
+    connected = mqtt.connect(MQTT_CLIENT_ID);
+  }
+
+  if (connected) {
+    Serial.println("MQTT connected.");
+    subscribeMqttTopics();
+    mqtt.publish(TOPIC_STATUS, "rfid_reader online", false);
+
+    if (displayMode == DISPLAY_MESSAGE &&
+        currentLine1 == "Connecting WiFi") {
+      showMessage("MQTT connected", "", 1500);
+    }
+  } else {
+    Serial.print("MQTT connection failed, state=");
+    Serial.println(mqtt.state());
+  }
+}
+
+void subscribeMqttTopics() {
+  mqtt.subscribe(TOPIC_COMMANDS);
+  mqtt.subscribe(TOPIC_SET_COMMAND);
+  mqtt.subscribe(TOPIC_SET_RESULT);
+  mqtt.subscribe(TOPIC_SCAN_RESULT);
+  Serial.println("Subscribed to MQTT topics.");
+}
+
+void mqttCallback(char* topic, byte* payload, unsigned int length) {
+  String message;
+  message.reserve(length);
+
   for (unsigned int i = 0; i < length; i++) {
-    msg += (char)payload[i];
-  }
-  Serial.print("Payload: ");
-  Serial.println(msg);
-
-  if (strcmp(topic, topic_set_command) == 0) {
-    pendingRequestId = extractJsonField(msg, "requestId");
-
-    currentMode = MODE_SET;
-    Serial.println("Mode: SET. Tap your card...");
-    lcd_write("Set", "SCAN RFID CARD!");
+    message += static_cast<char>(payload[i]);
   }
 
-  if (strcmp(topic, topic_set_result) == 0) {
-    String status = extractJsonField(msg, "status");
-    String uid = extractJsonField(msg, "uid");
-    Serial.println("Set result: " + status + " (UID: " + uid + ")");
+  Serial.print("MQTT [");
+  Serial.print(topic);
+  Serial.print("]: ");
+  Serial.println(message);
 
-    if (status == "SAVED") {
-      lcd_write("Card saved!");
-    } else if (status == "DUPLICATE") {
-      lcd_write("Card already", "in database!");
-    } else if (status == "INVALID") {
-      lcd_write("Invalid card!");
-    } else {
-      lcd_write("Set failed:", status.c_str());
-    }
-    delay(2000);
-    lcd_write("Tap your card");
-  }
-
-  if (strcmp(topic, topic_scan_result) == 0) {
-    scanPending = false;
-
-    String status = extractJsonField(msg, "status");
-    String uid = extractJsonField(msg, "uid");
-    String time = extractJsonField(msg, "time");
-    Serial.println("Scan result: " + status + " (UID: " + uid + ", time: " + time + ")");
-
-    String line2 = time;
-    if (status == "CHECKED_IN") {
-      line2 = "at " + time;
-      lcd_write("Checked in!", line2.c_str());
-    } else if (status == "ALREADY_CHECKED_IN") {
-      line2 = "since " + time;
-      lcd_write("Already in!", line2.c_str());
-    } else if (status == "UNKNOWN_CARD") {
-      lcd_write("Unknown card!");
-    } else if (status == "NOT_ASSIGNED") {
-      lcd_write("Unassigned card!");
-    } else {
-      lcd_write("Scan error:", status.c_str());
-    }
-    delay(3000);
-    lcd_write("Tap your card");
-  }
-
-  // TODO:
+  handleMqttMessage(String(topic), message);
 }
 
-void reconnect_mqtt() {
-  lcd_write("Connecting MQTT...", "please wait...");
+void handleMqttMessage(const String& topic, const String& message) {
+  if (topic == TOPIC_SET_COMMAND) {
+    pendingRequestId = extractJsonField(message, "requestId");
 
-  while (!client.connected()) {
-    Serial.print("Attempting MQTT connection...");
-    bool connected;
-
-    if (strlen(MQTT_USERNAME) > 0) {
-      connected = client.connect(MQTT_CLIENT_ID, MQTT_USERNAME, MQTT_PASSWORD);
-    } else {
-      connected = client.connect(MQTT_CLIENT_ID);
-    }
-
-    if (connected) {
-      Serial.println("Connected");
-      lcd_write("MQTT Connected");
-      delay(2000);
-      client.subscribe(topic_sub);
-      client.subscribe(topic_set_command);
-      client.subscribe(topic_set_result);
-      client.subscribe(topic_scan_result);
-      Serial.println("Subscribed to Set + Scan topics!");
-      client.publish(topic_pub, "rfid_reader online");
-      lcd_write("Tap your card");
+    if (pendingRequestId.length() == 0) {
+      showMessage("Setup command", "Missing request ID", ERROR_DISPLAY_MS);
       return;
     }
 
-    int rc = client.state();
-    Serial.print("failed, rc=");
-    Serial.print(rc);
-    Serial.println(" retrying in 5 seconds");
+    currentMode = MODE_SET;
+    setModeSince = millis();
+    showMessage("Register RFID", "Tap a card", 0);
+    return;
+  }
 
-    lcd_write(("MQTT fail rc=" + String(rc)).c_str(), "retry in 5s...");
-    delay(5000);
+  if (topic == TOPIC_SET_RESULT) {
+    const String status = extractJsonField(message, "status");
+    const String uid = extractJsonField(message, "uid");
+
+    Serial.print("RFID set result: ");
+    Serial.print(status);
+    Serial.print(" UID: ");
+    Serial.println(uid);
+
+    currentMode = MODE_NORMAL;
+    pendingRequestId = "";
+
+    if (status == "SAVED") {
+      showMessage("Card saved!", "", RESULT_DISPLAY_MS);
+    } else if (status == "DUPLICATE") {
+      showMessage("Card already", "in database", ERROR_DISPLAY_MS);
+    } else if (status == "INVALID") {
+      showMessage("Invalid card", "", ERROR_DISPLAY_MS);
+    } else {
+      showMessage("Save failed:", status, ERROR_DISPLAY_MS);
+    }
+    return;
+  }
+
+  if (topic == TOPIC_SCAN_RESULT) {
+    scanPending = false;
+
+    const String status = extractJsonField(message, "status");
+    const String scanTime = extractJsonField(message, "time");
+
+    Serial.print("Attendance result: ");
+    Serial.println(status);
+
+    if (status == "CHECKED_IN") {
+      showMessage("Checked in!",
+                  scanTime.length() ? "at " + scanTime : "",
+                  RESULT_DISPLAY_MS);
+    } else if (status == "ALREADY_CHECKED_IN") {
+      showMessage("Already in!",
+                  scanTime.length() ? "since " + scanTime : "",
+                  RESULT_DISPLAY_MS);
+    } else if (status == "UNKNOWN_CARD") {
+      showMessage("Unknown card", "", ERROR_DISPLAY_MS);
+    } else if (status == "NOT_ASSIGNED") {
+      showMessage("Card not assigned", "", ERROR_DISPLAY_MS);
+    } else {
+      showMessage("Scan error:", status, ERROR_DISPLAY_MS);
+    }
+    return;
+  }
+
+  if (topic == TOPIC_COMMANDS) {
+    Serial.println("General command received; no handler configured.");
   }
 }
 
+// ---------------- RFID ----------------
 
-void setup_mqtt() {
-  client.setServer(MQTT_BROKER_ADRRESS, MQTT_PORT);
-  client.setCallback(mqtt_callback);
+void handleCardRead(const String& uid) {
+  const unsigned long now = millis();
+
+  if (hasScannedBefore && now - lastScanTime < SCAN_COOLDOWN_MS) return;
+  hasScannedBefore = true;
+  lastScanTime = now;
+
+  Serial.print("Card UID: ");
+  Serial.println(uid);
+
+  if (currentMode == MODE_SET) {
+    if (!mqtt.connected()) {
+      showMessage("MQTT offline", "Cannot save card", ERROR_DISPLAY_MS);
+      return;
+    }
+
+    showMessage("Saving card...", "", 0);
+
+    // Assumes requestId contains JSON-safe characters (e.g. a UUID).
+    const String setMessage =
+      "{\"requestId\":\"" + pendingRequestId +
+      "\",\"uid\":\"" + uid + "\"}";
+
+    if (!mqtt.publish(TOPIC_SET_CARD, setMessage.c_str(), false)) {
+      showMessage("Save failed", "MQTT publish", ERROR_DISPLAY_MS);
+    }
+
+    // Wait for setResult; the 30-second mode timeout is still active.
+    return;
+  }
+
+  if (scanPending) {
+    Serial.println("Ignored: previous scan is still pending.");
+    return;
+  }
+
+  if (!mqtt.connected()) {
+    showMessage("Server offline", "Try again", ERROR_DISPLAY_MS);
+    return;
+  }
+
+  showMessage("Checking...", "Please wait", 0);
+  scanPending = true;
+  scanPendingSince = now;
+
+  if (!mqtt.publish(TOPIC_SCAN, uid.c_str(), false)) {
+    scanPending = false;
+    showMessage("Scan failed", "MQTT publish", ERROR_DISPLAY_MS);
+  }
 }
 
-void loop_mqtt() {
-  if (!client.connected()) {
-    reconnect_mqtt();
+// ---------------- LCD DISPLAY MANAGER ----------------
+
+void showMessage(const String& line1, const String& line2,
+                 unsigned long durationMs) {
+  displayMode = DISPLAY_MESSAGE;
+  currentLine1 = line1.substring(0, 16);
+  currentLine2 = line2.substring(0, 16);
+
+  messageHasTimeout = durationMs > 0;
+  if (messageHasTimeout) messageUntil = millis() + durationMs;
+
+  lcd.clear();
+  lcd.setCursor(0, 0);
+  lcd.print(currentLine1);
+  lcd.setCursor(0, 1);
+  lcd.print(currentLine2);
+}
+
+void showClockImmediately() {
+  displayMode = DISPLAY_CLOCK;
+  messageHasTimeout = false;
+  lastDisplayedSecond = -1;
+  updateClockDisplay();
+}
+
+void updateDisplay() {
+  if (displayMode == DISPLAY_MESSAGE) {
+    if (messageHasTimeout &&
+        static_cast<long>(millis() - messageUntil) >= 0) {
+      showClockImmediately();
+    }
+    return;
   }
-  client.loop();
+
+  updateClockDisplay();
+}
+
+void updateClockDisplay() {
+  if (displayMode != DISPLAY_CLOCK) return;
+
+  struct tm timeInfo;
+  if (!getLocalTime(&timeInfo, 10)) {
+    if (lastDisplayedSecond == -1) {
+      lcd.setCursor(0, 0);
+      lcd.print("TIME:--:--:--   ");
+      lcd.setCursor(0, 1);
+      lcd.print("DATE:--/--/---- ");
+    }
+    return;
+  }
+
+  if (timeInfo.tm_sec == lastDisplayedSecond) return;
+  lastDisplayedSecond = timeInfo.tm_sec;
+
+  char timeBuffer[17];
+  char dateBuffer[17];
+
+  snprintf(timeBuffer, sizeof(timeBuffer), "TIME:%02d:%02d:%02d",
+           timeInfo.tm_hour, timeInfo.tm_min, timeInfo.tm_sec);
+  snprintf(dateBuffer, sizeof(dateBuffer), "DATE:%02d/%02d/%04d",
+           timeInfo.tm_mday, timeInfo.tm_mon + 1, timeInfo.tm_year + 1900);
+
+  lcd.setCursor(0, 0);
+  lcd.print(timeBuffer);
+  lcd.setCursor(0, 1);
+  lcd.print(dateBuffer);
+
+  Serial.println(timeBuffer);
+  Serial.println(dateBuffer);
+}
+
+// ---------------- SIMPLE JSON FIELD EXTRACTOR ----------------
+// Intended for the flat, simple JSON messages used by this sketch.
+// Use ArduinoJson if messages contain nested JSON or escaped quotes.
+
+String extractJsonField(const String& json, const String& field) {
+  const String key = "\"" + field + "\"";
+  int start = json.indexOf(key);
+  if (start < 0) return "";
+
+  start = json.indexOf(':', start + key.length());
+  if (start < 0) return "";
+  start++;
+
+  while (start < static_cast<int>(json.length()) &&
+         (json[start] == ' ' || json[start] == '\t')) {
+    start++;
+  }
+
+  if (start >= static_cast<int>(json.length())) return "";
+
+  if (json[start] == '"') {
+    const int end = json.indexOf('"', start + 1);
+    if (end < 0) return "";
+    return json.substring(start + 1, end);
+  }
+
+  int end = json.indexOf(',', start);
+  if (end < 0) end = json.indexOf('}', start);
+  if (end < 0) end = json.length();
+
+  String value = json.substring(start, end);
+  value.trim();
+  return value;
 }

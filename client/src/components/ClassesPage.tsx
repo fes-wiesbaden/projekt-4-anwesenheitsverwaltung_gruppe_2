@@ -51,13 +51,14 @@ function ClassesPage() {
 
     const loadClasses = async () => {
       try {
-        const [names, students] = await Promise.all([
-          getAvailableClassrooms(),
-          getMyStudents(),
-        ]);
+        const [classrooms, students] =
+          await Promise.all([
+            getAvailableClassrooms(),
+            getMyStudents(),
+          ]);
 
         const list = buildClassSummaries(
-          names,
+          classrooms,
           students,
         );
 

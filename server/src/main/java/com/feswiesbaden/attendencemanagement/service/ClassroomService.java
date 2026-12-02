@@ -28,8 +28,8 @@ public class ClassroomService {
                 .orElseThrow(() -> new RuntimeException("Classroom nicht gefunden"));
     }
 
-    public List<String> getAvailableClassrooms(String username) {
-        return classroomRepository.findClassroomNamesByTeacherUsername(username);
+    public List<Classroom> getAvailableClassrooms(String username) {
+        return classroomRepository.findClassroomsByTeacherUsername(username);
     }
 
     public boolean isOwner(User user, Classroom classroom) {

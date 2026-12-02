@@ -23,6 +23,7 @@ import { getMyStudents } from "../services/studentService";
 import { getPeriodReport } from "../services/reportService";
 
 import type {
+  ApiClassroomRef,
   ApiPeriodReport,
   ApiStudent,
 } from "../types/api";
@@ -41,7 +42,7 @@ interface DashboardPageProps {
 
 interface DashboardData {
   report: ApiPeriodReport;
-  classes: string[];
+  classes: ApiClassroomRef[];
   students: ApiStudent[];
 }
 

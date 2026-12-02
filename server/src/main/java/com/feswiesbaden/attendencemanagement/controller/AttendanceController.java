@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import com.feswiesbaden.attendencemanagement.service.UserService;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -41,8 +42,8 @@ public class AttendanceController {
     private final AttendanceSessionRepository sessionRepository;
     private final AttendanceAuditRepository auditRepository;
     private final ClassroomRepository classroomRepository;
-    private final UserRepository userRepository;
     private final ClassroomService classroomService;
+    private final UserService userService;
 
     @PostMapping("/checkin/{studentId}")
     public ResponseEntity<String> checkin(@PathVariable UUID studentId, Authentication authentication) {
@@ -58,7 +59,7 @@ public class AttendanceController {
 
     @RequestMapping(path = "/student/{id}", method = {RequestMethod.GET, RequestMethod.POST})
     public ResponseEntity<List<AttendanceRecordResponseDto>> getAllByStudentId(@PathVariable UUID id, Authentication authentication) {
-        User user = currentUser(authentication);
+        User user = userService.getCurrentUser(authentication);
         if (user == null) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         Student student = studentRepository.findById(id).orElse(null);
         if (student == null) return ResponseEntity.notFound().build();
@@ -74,7 +75,7 @@ public class AttendanceController {
     public ResponseEntity<String> checkoutStudent(@PathVariable UUID studentId, Authentication authentication,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
             @RequestParam(required = false) String reason) {
-        User user = currentUser(authentication);
+        User user = userService.getCurrentUser(authentication);
         if (user == null) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         Student student = studentRepository.findById(studentId).orElse(null);
         if (student == null) return ResponseEntity.notFound().build();
@@ -92,7 +93,7 @@ public class AttendanceController {
     public ResponseEntity<String> checkoutClass(@PathVariable Long classroomId, Authentication authentication,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
             @RequestParam(required = false) String reason) {
-        User user = currentUser(authentication);
+        User user = userService.getCurrentUser(authentication);
         if (user == null) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         Classroom classroom = classroomRepository.findById(classroomId).orElse(null);
         if (classroom == null) return ResponseEntity.notFound().build();
@@ -108,7 +109,7 @@ public class AttendanceController {
     public ResponseEntity<?> getSession(@PathVariable Long classroomId,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
             Authentication authentication) {
-        User user = currentUser(authentication);
+        User user = userService.getCurrentUser(authentication);
         if (user == null) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         Classroom classroom = classroomRepository.findById(classroomId).orElse(null);
         if (classroom == null) return ResponseEntity.notFound().build();
@@ -123,7 +124,7 @@ public class AttendanceController {
     public ResponseEntity<List<AttendanceRecordResponseDto>> getSessionAttendance(@PathVariable Long classroomId,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
             Authentication authentication) {
-        User user = currentUser(authentication);
+        User user = userService.getCurrentUser(authentication);
         if (user == null) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         Classroom classroom = classroomRepository.findById(classroomId).orElse(null);
         if (classroom == null) return ResponseEntity.notFound().build();
@@ -137,7 +138,7 @@ public class AttendanceController {
     @GetMapping("/session/{sessionId}/audit")
     public ResponseEntity<List<AttendanceAuditResponseDto>> getSessionAudit(@PathVariable Long sessionId,
                                                                         Authentication authentication) {
-        User user = currentUser(authentication);
+        User user = userService.getCurrentUser(authentication);
         if (user == null) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         AttendanceSession session = sessionRepository.findDetailedById(sessionId).orElse(null);
         if (session == null) return ResponseEntity.notFound().build();
@@ -146,10 +147,6 @@ public class AttendanceController {
         }
         return ResponseEntity.ok(auditRepository.findDetailedBySessionId(sessionId).stream()
                 .map(AttendanceAuditResponseDto::new).toList());
-    }
-
-    private User currentUser(Authentication authentication) {
-        return authentication == null ? null : userRepository.findByUsername(authentication.getName());
     }
 
     @PutMapping ("/edit/{attendanceId}")

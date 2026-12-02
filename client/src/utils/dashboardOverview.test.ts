@@ -53,7 +53,9 @@ const createRecord = (
 describe("dashboardOverview", () => {
   it("erstellt Klassenwerte aus den Backend-Daten", () => {
     const result = buildClassOverview(
-      ["10A"],
+      [
+        { id: 1, classroomName: "10A", room: null },
+      ],
       students,
       [createRecord()],
       "2026-11-20",
@@ -67,7 +69,9 @@ describe("dashboardOverview", () => {
 
   it("erfindet keine Datensätze bei fehlender Session", () => {
     const result = buildClassOverview(
-      ["10A"],
+      [
+        { id: 1, classroomName: "10A", room: null },
+      ],
       students,
       [],
       "2026-11-20",

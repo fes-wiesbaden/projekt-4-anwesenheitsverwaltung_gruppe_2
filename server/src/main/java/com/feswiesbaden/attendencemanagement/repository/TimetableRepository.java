@@ -20,4 +20,5 @@ public interface TimetableRepository extends JpaRepository<Timetable, Long> {
     @Query("select t from Timetable t where t.id = :id")
     Optional<Timetable> findByIdForUpdate(@Param("id") Long id);
     void deleteByClassroom_IdAndDayOfWeek(Long classroomId, DayOfWeek dayOfWeek);
+    boolean existsByClassroom_Id(Long classroomId);
 }

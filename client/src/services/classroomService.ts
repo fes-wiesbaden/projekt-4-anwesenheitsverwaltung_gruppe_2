@@ -1,10 +1,11 @@
 import { apiFetch } from "../api/http";
-import type { ApiTimetableEntry } from "../types/api";
+import type {
+  ApiClassroomRef,
+  ApiTimetableEntry,
+} from "../types/api";
 
-export async function getAvailableClassrooms(): Promise<string[]> {
-  return apiFetch<string[]>(
-    "/classroom/allClassrooms",
-  );
+export async function getAvailableClassrooms(): Promise<ApiClassroomRef[]> {
+  return apiFetch<ApiClassroomRef[]>("/classroom/allClassrooms");
 }
 
 export function getTimetable(
