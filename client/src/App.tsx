@@ -110,15 +110,13 @@ function App() {
               </Alert>
             )}
             {currentPage === "attendance" ? (
-              <ListView isAdmin={isAdmin} />
+              <ListView />
             ) : currentPage === "students" ? (
               <StudentsPage />
             ) : currentPage === "classes" ? (
-              <ClassesPage isAdmin={isAdmin} />
+              <ClassesPage />
             ) : currentPage === "dashboard" ? (
-              <DashboardPage isAdmin={isAdmin} onOpenAttendance={() => setPage("attendance")}/>
-            ) : currentPage === "rfid" ? (
-              <RfidPage />
+              <DashboardPage onOpenAttendance={() => setPage("attendance")}/>
             ) : currentPage === "reports" ? (
               <ReportsPage />
             ) : currentPage === "settings" ? (

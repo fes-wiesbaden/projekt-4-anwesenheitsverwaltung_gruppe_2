@@ -72,6 +72,8 @@ import type {
   AttendanceStatus,
 } from "../types/attendance";
 
+import type { ApiClassroomRef } from "../types/api";
+
 import {
   getAvailableClassrooms,
 } from "../services/classroomService";
@@ -84,13 +86,9 @@ type StatusFilter = "ALL" | AttendanceStatus;
 
 const NO_ROWS: AttendanceRow[] = [];
 
-type ListViewProps = {
-  isAdmin: boolean;
-}
-
-function ListView({isAdmin}: ListViewProps) {
+function ListView() {
   const [classes, setClasses] =
-    useState<string[]>([]);
+    useState<ApiClassroomRef[]>([]);
 
   const [selectedClass, setSelectedClass] =
     useState("");
@@ -153,16 +151,19 @@ function ListView({isAdmin}: ListViewProps) {
     const loadClasses = async () => {
       try {
         const data =
-          await getAvailableClassrooms(isAdmin);
+          await getAvailableClassrooms();
 
         setClasses(data);
 
         if (data.length > 0) {
           setSelectedClass(
             (currentClass) =>
-              data.includes(currentClass)
+              data.some(
+                (item) =>
+                  item.classroomName === currentClass,
+              )
                 ? currentClass
-                : data[0],
+                : data[0].classroomName,
           );
         } else {
           setSelectedClass("");
@@ -729,10 +730,10 @@ function ListView({isAdmin}: ListViewProps) {
                 >
                   {classes.map((classroom) => (
                     <MenuItem
-                      key={classroom}
-                      value={classroom}
+                      key={classroom.id}
+                      value={classroom.classroomName}
                     >
-                      {classroom}
+                      {classroom.classroomName}
                     </MenuItem>
                   ))}
                 </Select>

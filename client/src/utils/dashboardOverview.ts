@@ -1,5 +1,6 @@
 
 import type {
+  ApiClassroomRef,
   ApiReportRow,
   ApiStudent,
 } from "../types/api";
@@ -22,7 +23,7 @@ export interface DayOverview {
 }
 
 export function buildClassOverview(
-  names: string[],
+  classrooms: ApiClassroomRef[],
   students: ApiStudent[],
   attendance: ApiReportRow[],
   today: string,
@@ -31,37 +32,40 @@ export function buildClassOverview(
     (row) => row.date === today,
   );
 
-  return [...new Set(names)]
-    .sort((a, b) => a.localeCompare(b, "de"))
-    .map((name) => {
-      const classStudents = students.filter(
-        (student) =>
-          student.classroom?.classroomName === name,
-      );
+  const unique = Array.from(
+    new Map(classrooms.map((item) => [item.id, item])).values(),
+  ).sort((a, b) =>
+    a.classroomName.localeCompare(b.classroomName, "de"),
+  );
 
-      const classRows = todayRows.filter(
-        (row) => row.className === name,
-      );
+  return unique.map((classroom) => {
+    const classStudents = students.filter(
+      (student) =>
+        student.classroom?.classroomName ===
+        classroom.classroomName,
+    );
 
-      const room = classStudents.find(
-        (student) => student.classroom?.room,
-      )?.classroom?.room;
+    const classRows = todayRows.filter(
+      (row) => row.className === classroom.classroomName,
+    );
 
-      return {
-        name,
-        room: room
-          ? `${room.roomName} (${room.roomNumber})`
-          : "Nicht angegeben",
-        students: classStudents.length,
-        records: classRows.length,
-        checkedIn: classRows.filter(
-          (row) => row.checkin !== null,
-        ).length,
-        late: classRows.filter(
-          (row) => row.status === "VERSPAETET",
-        ).length,
-      };
-    });
+    const room = classroom.room;
+
+    return {
+      name: classroom.classroomName,
+      room: room
+        ? `${room.roomName} (${room.roomNumber})`
+        : "Nicht angegeben",
+      students: classStudents.length,
+      records: classRows.length,
+      checkedIn: classRows.filter(
+        (row) => row.checkin !== null,
+      ).length,
+      late: classRows.filter(
+        (row) => row.status === "VERSPAETET",
+      ).length,
+    };
+  });
 }
 
 function toLocalIso(date: Date): string {

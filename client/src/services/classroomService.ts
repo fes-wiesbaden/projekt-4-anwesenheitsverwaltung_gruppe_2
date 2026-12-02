@@ -1,17 +1,11 @@
 import { apiFetch } from "../api/http";
-import type { ApiTimetableEntry } from "../types/api";
+import type {
+  ApiClassroomRef,
+  ApiTimetableEntry,
+} from "../types/api";
 
-export async function getAvailableClassrooms(isAdmin: boolean): Promise<string[]> {
-
-  if (isAdmin) {
-    return apiFetch<string[]>(
-      "/classroom/allClassrooms",
-    );
-  } else {
-    return apiFetch<string[]>(
-      "/classroom/my",
-    );
-  }
+export async function getAvailableClassrooms(): Promise<ApiClassroomRef[]> {
+  return apiFetch<ApiClassroomRef[]>("/classroom/allClassrooms");
 }
 
 export function getTimetable(
