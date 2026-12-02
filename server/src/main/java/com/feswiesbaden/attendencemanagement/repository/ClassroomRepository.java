@@ -15,13 +15,13 @@ public interface ClassroomRepository extends JpaRepository<Classroom, Long> {
     boolean existsByClassroomName(String name);
 
     @Query("""
-                SELECT DISTINCT c.classroomName
+                SELECT DISTINCT c
                 FROM Classroom c
                 LEFT JOIN c.teachers t
                 WHERE t.username = :username
                    OR c.id = (SELECT u.myClassroom.id FROM User u WHERE u.username = :username)
             """)
-    List<Classroom> findClassroomNamesByTeacherUsername(
+    List<Classroom> findClassroomsByTeacherUsername(
             @Param("username") String username);
 
     

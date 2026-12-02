@@ -29,7 +29,7 @@ public class ClassroomService {
     }
 
     public List<Classroom> getAvailableClassrooms(String username) {
-        return classroomRepository.findClassroomNamesByTeacherUsername(username);
+        return classroomRepository.findClassroomsByTeacherUsername(username);
     }
 
     public boolean isOwner(User user, Classroom classroom) {
