@@ -71,8 +71,6 @@ public class SecurityConfig {
                         .requestMatchers("/api/auth/me").authenticated()
                         .requestMatchers("/api/auth/test", "/api/auth/login").permitAll()
                         .requestMatchers("/api/auth/admin/**").hasRole("ADMIN")
-                        .requestMatchers("/api/student/**").permitAll()
-                        .requestMatchers("/api/rfid/**").permitAll()
                         .requestMatchers("/api/classroom/**").authenticated()
                         .requestMatchers("/error").permitAll()
                         .anyRequest().authenticated())
