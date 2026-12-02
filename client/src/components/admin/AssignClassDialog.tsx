@@ -61,17 +61,21 @@ function AssignClassDialogContent({
       getAvailableClassrooms(),
       getMyStudents(),
     ])
-      .then(([names, students]) => {
+      .then(([classrooms, students]) => {
         if (cancelled) return;
 
         const options = new Map<number, ClassOption>();
+
+        const visibleIds = new Set(
+          classrooms.map((item) => item.id),
+        );
 
         for (const student of students) {
           const classroom = student.classroom;
 
           if (
             classroom &&
-            names.includes(classroom.classroomName)
+            visibleIds.has(classroom.id)
           ) {
             options.set(classroom.id, {
               id: classroom.id,

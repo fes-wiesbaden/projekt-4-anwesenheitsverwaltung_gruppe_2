@@ -23,6 +23,7 @@ import { getMyStudents } from "../services/studentService";
 import { getPeriodReport } from "../services/reportService";
 
 import type {
+  ApiClassroomRef,
   ApiPeriodReport,
   ApiStudent,
 } from "../types/api";
@@ -37,18 +38,16 @@ import { getPresetRange } from "../utils/reportRows";
 
 interface DashboardPageProps {
   onOpenAttendance: () => void;
-  isAdmin: boolean;
 }
 
 interface DashboardData {
   report: ApiPeriodReport;
-  classes: string[];
+  classes: ApiClassroomRef[];
   students: ApiStudent[];
 }
 
 function DashboardPage({
   onOpenAttendance,
-  isAdmin
 }: DashboardPageProps) {
   const [today] = useState(
     () => new Date().toLocaleDateString("sv-SE"),
@@ -70,7 +69,7 @@ function DashboardPage({
 
     Promise.all([
       getPeriodReport(range.from, range.to),
-      getAvailableClassrooms(isAdmin),
+      getAvailableClassrooms(),
       getMyStudents(),
     ])
       .then(([report, classes, students]) => {

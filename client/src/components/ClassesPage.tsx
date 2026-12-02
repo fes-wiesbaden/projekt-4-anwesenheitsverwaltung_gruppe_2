@@ -31,11 +31,7 @@ import {
   type ClassSummary,
 } from "../utils/classSummary";
 
-type ClassesPageProps = {
-  isAdmin: boolean
-}
-
-function ClassesPage({isAdmin}: ClassesPageProps) {
+function ClassesPage() {
   const [summaries, setSummaries] =
     useState<ClassSummary[]>([]);
 
@@ -53,15 +49,16 @@ function ClassesPage({isAdmin}: ClassesPageProps) {
   useEffect(() => {
     let cancelled = false;
 
-    const loadClasses = async (isAdmin: boolean) => {
+    const loadClasses = async () => {
       try {
-        const [names, students] = await Promise.all([
-          getAvailableClassrooms(isAdmin),
-          getMyStudents(),
-        ]);
+        const [classrooms, students] =
+          await Promise.all([
+            getAvailableClassrooms(),
+            getMyStudents(),
+          ]);
 
         const list = buildClassSummaries(
-          names,
+          classrooms,
           students,
         );
 
@@ -137,7 +134,7 @@ function ClassesPage({isAdmin}: ClassesPageProps) {
       }
     };
 
-    void loadClasses(isAdmin);
+    void loadClasses();
 
     return () => {
       cancelled = true;
