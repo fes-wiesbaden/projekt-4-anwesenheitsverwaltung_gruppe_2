@@ -58,7 +58,7 @@ function AssignClassDialogContent({
     let cancelled = false;
 
     Promise.all([
-      getAvailableClassrooms(),
+      getAvailableClassrooms(true),
       getMyStudents(),
     ])
       .then(([names, students]) => {
