@@ -22,13 +22,18 @@ import NfcOutlinedIcon from "@mui/icons-material/NfcOutlined";
 
 import { ApiError } from "../api/http";
 import {
+  describeAssignError,
   getRfidCards,
   getSetStatus,
+  setCardActive,
   startSet,
+  unassignRfid,
   type ApiRfidCard,
 } from "../services/rfidService";
 import { getAllStudents } from "../services/studentService";
 import type { ApiStudent } from "../types/api";
+
+import AssignRfidDialog from "./rfid/AssignRfidDialog";
 
 type EnrollmentPhase =
   | { kind: "idle" }
@@ -58,6 +63,13 @@ function RfidPage() {
   const [reloadKey, setReloadKey] = useState(0);
 
   const [search, setSearch] = useState("");
+
+  const [assignOpen, setAssignOpen] = useState(false);
+  const [assignCard, setAssignCard] =
+    useState<ApiRfidCard | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(
+    null,
+  );
 
   const [phase, setPhase] = useState<EnrollmentPhase>({
     kind: "idle",
@@ -232,6 +244,7 @@ function RfidPage() {
             student?.displayName ?? "Nicht zugewiesen",
           studentClass:
             student?.classroom?.classroomName ?? "",
+          card,
         };
       })
       .filter((row) =>
@@ -240,6 +253,26 @@ function RfidPage() {
           .includes(term),
       );
   }, [cards, studentById, search]);
+
+  const runAction = async (
+    card: ApiRfidCard,
+    action: () => Promise<unknown>,
+    successMessage: string,
+  ) => {
+    setBusyId(card.id);
+    setNotice(null);
+    setError(null);
+
+    try {
+      await action();
+      setNotice(successMessage);
+      refresh();
+    } catch (err) {
+      setError(describeAssignError(err));
+    } finally {
+      setBusyId(null);
+    }
+  };
 
   const pendingSeconds =
     phase.kind === "pending"
@@ -299,6 +332,73 @@ function RfidPage() {
             row.studentClass ? ` (${row.studentClass})` : ""
           }`
         ),
+    },
+    {
+      field: "actions",
+      headerName: "Aktionen",
+      width: 340,
+      sortable: false,
+      renderCell: ({ row }) => (
+        <div
+          style={{
+            display: "flex",
+            gap: 8,
+          }}
+        >
+          <Button
+            size="small"
+            variant="outlined"
+            disabled={busyId !== null}
+            onClick={() => {
+              setAssignCard(row.card);
+              setAssignOpen(true);
+            }}
+          >
+            Zuweisen
+          </Button>
+
+          {row.studentId != null && (
+            <Button
+              size="small"
+              variant="outlined"
+              disabled={busyId !== null}
+              onClick={() =>
+                void runAction(
+                  row.card,
+                  () =>
+                    unassignRfid(row.studentId),
+                  "Zuweisung aufgehoben.",
+                )
+              }
+            >
+              Aufheben
+            </Button>
+          )}
+
+          <Button
+            size="small"
+            variant="outlined"
+            disabled={busyId !== null}
+            onClick={() =>
+              void runAction(
+                row.card,
+                () =>
+                  setCardActive(
+                    row.id,
+                    !row.active,
+                  ),
+                row.active
+                  ? "Karte inaktiviert."
+                  : "Karte aktiviert.",
+              )
+            }
+          >
+            {row.active
+              ? "Deaktivieren"
+              : "Aktivieren"}
+          </Button>
+        </div>
+      ),
     },
   ];
 
@@ -468,6 +568,22 @@ function RfidPage() {
           />
         </div>
       </div>
+
+      <AssignRfidDialog
+        open={assignOpen}
+        card={assignCard}
+        students={students}
+        onClose={() => {
+          setAssignOpen(false);
+          setAssignCard(null);
+        }}
+        onAssigned={(message) => {
+          setAssignOpen(false);
+          setAssignCard(null);
+          setNotice(message);
+          refresh();
+        }}
+      />
     </section>
   );
 }
