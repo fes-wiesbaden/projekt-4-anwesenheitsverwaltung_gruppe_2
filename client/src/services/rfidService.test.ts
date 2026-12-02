@@ -101,7 +101,10 @@ describe("RFID-Service", () => {
 });
 
 describe("describeAssignError", () => {
-  it("erklärt 409 als bestehende Zuordnung", () => {
+  it("erklärt 409 als inaktive Karte oder bestehende Zuordnung", () => {
+    expect(
+      describeAssignError(new ApiError(409, "x")),
+    ).toContain("inaktiv");
     expect(
       describeAssignError(new ApiError(409, "x")),
     ).toContain("bereits");

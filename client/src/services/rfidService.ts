@@ -70,8 +70,8 @@ export function describeAssignError(
   if (err instanceof ApiError) {
     if (err.status === 409) {
       return (
-        "Zuweisung fehlgeschlagen: Karte oder " +
-        "Schüler hat bereits eine andere Zuordnung."
+        "Zuweisung fehlgeschlagen: Karte ist inaktiv " +
+        "oder bereits anderweitig zugewiesen."
       );
     }
     if (err.status === 404) {

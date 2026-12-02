@@ -152,7 +152,7 @@ describe("RfidPage", () => {
     });
   });
 
-  it("stoppt bei TIMEOUT und bietet erneut an", async () => {
+  it("stoppt bei TIMEOUT und lädt die Liste neu", async () => {
     startMock.mockResolvedValue({
       requestId: "r1",
       status: "PENDING",
@@ -163,6 +163,7 @@ describe("RfidPage", () => {
     });
 
     const view = await renderLoadedPage();
+    const cardsBefore = cardsMock.mock.calls.length;
     vi.useFakeTimers();
 
     fireEvent.click(
@@ -182,6 +183,12 @@ describe("RfidPage", () => {
 
     expect(screen.getByText(/Zeitüberschreitung/)).toBeTruthy();
 
+    // A late SAVED can still land, so the table must refresh
+    // on every terminal outcome — not only SAVED.
+    expect(cardsMock.mock.calls.length).toBeGreaterThan(
+      cardsBefore,
+    );
+
     const callsAfterTimeout = statusMock.mock.calls.length;
 
     await act(async () => {
@@ -193,6 +200,58 @@ describe("RfidPage", () => {
     );
     expect(
       screen.getByRole("button", { name: "Schließen" }),
+    ).toBeTruthy();
+
+    act(() => {
+      view.unmount();
+    });
+  });
+
+  it("pollt über 60 s hinaus, solange der Server PENDING meldet", async () => {
+    startMock.mockResolvedValue({
+      requestId: "r1",
+      status: "PENDING",
+    });
+    statusMock.mockResolvedValue({
+      requestId: "r1",
+      status: "PENDING",
+    });
+
+    const view = await renderLoadedPage();
+    vi.useFakeTimers();
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Karte registrieren",
+      }),
+    );
+
+    // Flush startSet so the polling interval starts at t=0.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+
+    // The server times out at 60 s; the client must not
+    // give up before the server's own TIMEOUT.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60_500);
+    });
+
+    expect(
+      screen.queryByText(/Zeitüberschreitung/),
+    ).toBeNull();
+    expect(
+      screen.getByText("Bitte Karte an den Leser halten"),
+    ).toBeTruthy();
+
+    // The client deadline (62 s) is a safety bound;
+    // the poll tick at 63 s trips it.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3_000);
+    });
+
+    expect(
+      screen.getByText(/Zeitüberschreitung/),
     ).toBeTruthy();
 
     act(() => {

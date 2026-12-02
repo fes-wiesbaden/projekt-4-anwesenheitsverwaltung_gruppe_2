@@ -53,7 +53,10 @@ type EnrollmentPhase =
     };
 
 const POLL_INTERVAL_MS = 1500;
-const ENROLLMENT_TIMEOUT_MS = 60_000;
+// The server times out enrollments after 60 s
+// (SetRfidService). The client keeps polling a bit
+// longer so a late SAVED is not reported as TIMEOUT.
+const ENROLLMENT_TIMEOUT_MS = 62_000;
 
 function RfidPage() {
   const [cards, setCards] = useState<ApiRfidCard[]>([]);
@@ -209,7 +212,10 @@ function RfidPage() {
   }, [phase]);
 
   useEffect(() => {
-    if (phase.kind === "done" && phase.outcome === "SAVED") {
+    // Refresh on every terminal outcome: a card saved
+    // at the last second must not silently disappear
+    // from the table after a TIMEOUT/FAILED message.
+    if (phase.kind === "done") {
       refresh();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
