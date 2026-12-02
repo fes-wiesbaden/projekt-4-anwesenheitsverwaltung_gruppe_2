@@ -7,6 +7,12 @@ export async function getMyStudents(): Promise<ApiStudent[]> {
   );
 }
 
+export async function getAllStudents(): Promise<ApiStudent[]> {
+  return apiFetch<ApiStudent[]>(
+    "/student/students",
+  );
+}
+
 export async function getStudentsOfClass(
   classroomName: string,
 ): Promise<ApiStudent[]> {
