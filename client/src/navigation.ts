@@ -14,7 +14,7 @@ export const PAGE_TITLES: Record<PageId, string> = {
   attendance: "Anwesenheit",
   classes: "Klassen",
   students: "Schüler",
-  rfid: "RFID-Scans",
+  rfid: "RFID-Karten",
   reports: "Berichte",
   settings: "Einstellungen",
   admin: "Administration",
