@@ -1,5 +1,6 @@
 
 import type {
+  ApiClassroomRef,
   ApiStudent,
   ApiTimetableEntry,
 } from "../types/api";
@@ -39,32 +40,37 @@ export interface KnownClassData {
 }
 
 export function buildClassSummaries(
-  names: string[],
+  classrooms: ApiClassroomRef[],
   students: ApiStudent[],
   known: KnownClassData = {},
 ): ClassSummary[] {
-  return Array.from(new Set(names))
-    .sort((a, b) => a.localeCompare(b, "de"))
-    .map((name) => {
-      const inClass = students.filter(
-        (student) =>
-          student.classroom?.classroomName === name,
-      );
+  const unique = Array.from(
+    new Map(classrooms.map((item) => [item.id, item])).values(),
+  ).sort((a, b) =>
+    a.classroomName.localeCompare(b.classroomName, "de"),
+  );
 
-      const classroom = inClass[0]?.classroom ?? null;
-      const room = classroom?.room;
+  return unique.map((classroom) => {
+    const inClass = students.filter(
+      (student) =>
+        student.classroom?.classroomName ===
+        classroom.classroomName,
+    );
 
-      return {
-        name,
-        id: known.ids?.[name] ?? classroom?.id ?? null,
-        roomLabel:
-          known.rooms?.[name] ??
-          (room
-            ? `${room.roomName} (${room.roomNumber})`
-            : "Nicht angegeben"),
-        studentCount: inClass.length,
-      };
-    });
+    const name = classroom.classroomName;
+    const room = classroom.room;
+
+    return {
+      name,
+      id: known.ids?.[name] ?? classroom.id ?? null,
+      roomLabel:
+        known.rooms?.[name] ??
+        (room
+          ? `${room.roomName} (${room.roomNumber})`
+          : "Nicht angegeben"),
+      studentCount: inClass.length,
+    };
+  });
 }
 
 export function sortTimetable(

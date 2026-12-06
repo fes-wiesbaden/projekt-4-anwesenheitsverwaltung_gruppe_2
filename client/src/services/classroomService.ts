@@ -1,5 +1,14 @@
-import { ApiError, apiFetch } from "../api/http";
-import type { ApiTimetableEntry } from "../types/api";
+import { apiFetch } from "../api/http";
+import type {
+  ApiClassroomRef,
+  ApiTimetableEntry,
+} from "../types/api";
+
+// Das Backend filtert /allClassrooms selbst nach Rolle:
+// Administratoren erhalten alle Klassen, Lehrkräfte nur ihre zugewiesenen.
+export async function getAvailableClassrooms(): Promise<ApiClassroomRef[]> {
+  return apiFetch<ApiClassroomRef[]>("/classroom/allClassrooms");
+}
 
 export interface ClassroomInfo {
   id: number | null;
@@ -19,7 +28,7 @@ type RawClassroom =
       } | null;
     };
 
-// Das Backend liefert je nach Stand Strings oder Classroom-Objekte.
+// Robust gegenüber älteren Backend-Ständen, die nur Klassennamen liefern.
 export function normalizeClassroom(
   raw: RawClassroom,
 ): ClassroomInfo | null {
@@ -50,45 +59,14 @@ export function normalizeClassroom(
   return null;
 }
 
-async function fetchRawClassrooms(
-  isAdmin?: boolean,
-): Promise<RawClassroom[]> {
-  // Administratoren sehen alle Klassen, Lehrkräfte nur ihre eigenen.
-  if (isAdmin === true) {
-    return apiFetch<RawClassroom[]>("/classroom/allClassrooms");
-  }
-
-  if (isAdmin === false) {
-    return apiFetch<RawClassroom[]>("/classroom/my");
-  }
-
-  // Rolle unbekannt: erst alle Klassen versuchen, bei 403 die eigenen.
-  try {
-    return await apiFetch<RawClassroom[]>("/classroom/allClassrooms");
-  } catch (err) {
-    if (err instanceof ApiError && err.status === 403) {
-      return apiFetch<RawClassroom[]>("/classroom/my");
-    }
-
-    throw err;
-  }
-}
-
-export async function getClassrooms(
-  isAdmin?: boolean,
-): Promise<ClassroomInfo[]> {
-  const raw = await fetchRawClassrooms(isAdmin);
+export async function getClassrooms(): Promise<ClassroomInfo[]> {
+  const raw = await apiFetch<RawClassroom[]>(
+    "/classroom/allClassrooms",
+  );
 
   return raw
     .map(normalizeClassroom)
     .filter((c): c is ClassroomInfo => c !== null);
-}
-
-export async function getAvailableClassrooms(
-  isAdmin?: boolean,
-): Promise<string[]> {
-  const classes = await getClassrooms(isAdmin);
-  return classes.map((c) => c.classroomName);
 }
 
 export function getTimetable(

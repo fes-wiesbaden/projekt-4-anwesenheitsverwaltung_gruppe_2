@@ -8,6 +8,7 @@ import ClassesPage from "./components/ClassesPage";
 import DashboardPage from "./components/DashboardPage";
 import ReportsPage from "./components/ReportsPage";
 import SettingsPage from "./components/SettingsPage";
+import RfidPage from "./components/RfidPage";
 import AdminPage from "./components/AdminPage";
 import { checkAdminAccess, type AdminAccess } from "./services/adminService";
 import { canOpenPage, PAGE_TITLES, type PageId } from "./navigation";
@@ -114,6 +115,8 @@ function App() {
               <StudentsPage />
             ) : currentPage === "classes" ? (
               <ClassesPage isAdmin={isAdmin} />
+            ) : currentPage === "rfid" && isAdmin ? (
+              <RfidPage />
             ) : currentPage === "dashboard" ? (
               <DashboardPage onOpenAttendance={() => setPage("attendance")}/>
             ) : currentPage === "reports" ? (

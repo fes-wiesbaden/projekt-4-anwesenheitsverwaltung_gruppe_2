@@ -35,9 +35,8 @@ public class SecurityConfig {
 
     private final JwtAuthFilter jwtAuthFilter;
     private final UserDetailsService userDetailsService;
-    private final IPBlockListFilter blockListFilter;
 
-    @Value("${app.cors.allowed-origins:http://localhost:5173, http://10.93.130.21:5173 }")
+    @Value("${app.cors.allowed-origins:http://localhost:5173, http://10.93.130.21:5173, http://attendance-manager.local:5173 }")
     private String allowedOrigins;
 
     @Bean
@@ -58,27 +57,19 @@ public class SecurityConfig {
                     }
                 }))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/api/auth/login").permitAll()
+
+                        // öffentliche Endpunkte, die keine Authentifizierung erfordern
+                        .requestMatchers("/api/auth/test", "/error", "/api/auth/login", "/api-docs", "/api-docs/**",
+                                "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html")
+                        .permitAll()
+                        // Endpunkte, die nur für Benutzer mit der Rolle "ADMIN" zugänglich sind
                         .requestMatchers("/api/auth/admin/**", "/api/rfid/**", "/api/student/students",
-                                "/api/attendance/checkin/**", "/api/room/create").hasRole("ADMIN")
-                        .requestMatchers("/api/student/myStudents", "/api/student/*",
-                                "/api/attendance/student/*/checkout", "/api/attendance/student/*",
-                                "/api/attendance/class/*/checkout", "/api/attendance/class/*/session",
-                                "/api/attendance/class/*/session/attendance", "/api/attendance/session/*/audit")
-                                .authenticated()
-                        .requestMatchers("/api/auth/test").authenticated()
-                        .requestMatchers("/api-docs", "/api-docs/**", "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
-                        .requestMatchers("/api/auth/me").authenticated()
-                        .requestMatchers("/api/auth/test", "/api/auth/login").permitAll()
-                        .requestMatchers("/api/auth/admin/**").hasRole("ADMIN")
-                        .requestMatchers("/api/student/**").permitAll()
-                        .requestMatchers("/api/rfid/**").permitAll()
-                        .requestMatchers("/api/classroom/**").authenticated()
-                        .requestMatchers("/error").permitAll()
+                                "/api/attendance/checkin/**", "/api/room/create")
+                        .hasRole("ADMIN")
+                        // Endpunkte, die nur für eingeloggte Benutzer zugänglich sind
                         .anyRequest().authenticated())
                 .authenticationProvider(authenticationProvider())
                 .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .addFilterBefore(blockListFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);
         return http.build();
     }

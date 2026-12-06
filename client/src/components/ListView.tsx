@@ -72,6 +72,8 @@ import type {
   AttendanceStatus,
 } from "../types/attendance";
 
+import type { ApiClassroomRef } from "../types/api";
+
 import {
   getAvailableClassrooms,
 } from "../services/classroomService";
@@ -86,7 +88,7 @@ const NO_ROWS: AttendanceRow[] = [];
 
 function ListView() {
   const [classes, setClasses] =
-    useState<string[]>([]);
+    useState<ApiClassroomRef[]>([]);
 
   const [selectedClass, setSelectedClass] =
     useState("");
@@ -156,9 +158,12 @@ function ListView() {
         if (data.length > 0) {
           setSelectedClass(
             (currentClass) =>
-              data.includes(currentClass)
+              data.some(
+                (item) =>
+                  item.classroomName === currentClass,
+              )
                 ? currentClass
-                : data[0],
+                : data[0].classroomName,
           );
         } else {
           setSelectedClass("");
@@ -725,10 +730,10 @@ function ListView() {
                 >
                   {classes.map((classroom) => (
                     <MenuItem
-                      key={classroom}
-                      value={classroom}
+                      key={classroom.id}
+                      value={classroom.classroomName}
                     >
-                      {classroom}
+                      {classroom.classroomName}
                     </MenuItem>
                   ))}
                 </Select>

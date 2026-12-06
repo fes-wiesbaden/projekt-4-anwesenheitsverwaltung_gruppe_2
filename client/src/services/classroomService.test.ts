@@ -1,34 +1,65 @@
-import { describe, expect, it, vi, beforeEach } from "vitest";
-
-vi.mock("../api/http", () => ({ apiFetch: vi.fn() }));
-
+import {
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { apiFetch } from "../api/http";
 import {
   getAvailableClassrooms,
   getClassrooms,
+  getTimetable,
   normalizeClassroom,
 } from "./classroomService";
 
-const mockedFetch = vi.mocked(apiFetch);
+vi.mock("../api/http", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../api/http")>();
+  return { ...actual, apiFetch: vi.fn() };
+});
+
+const request = vi.mocked(apiFetch);
+
+beforeEach(() => {
+  request.mockReset();
+});
 
 describe("classroomService", () => {
-  beforeEach(() => mockedFetch.mockReset());
+  it("lädt die sichtbaren Klassen als Objekte von /classroom/allClassrooms", async () => {
+    const classrooms = [
+      { id: 1, classroomName: "10A", room: null },
+    ];
+    request.mockResolvedValue(classrooms);
 
-  it("liest alte String-Antworten", async () => {
-    mockedFetch.mockResolvedValue(["10A", "10B"]);
-    expect(await getAvailableClassrooms()).toEqual(["10A", "10B"]);
+    await expect(getAvailableClassrooms()).resolves.toEqual(
+      classrooms,
+    );
+    expect(request).toHaveBeenCalledWith(
+      "/classroom/allClassrooms",
+    );
   });
 
-  it("liest neue Classroom-Objekte mit id", async () => {
-    mockedFetch.mockResolvedValue([
+  it("lädt den Stundenplan über die Klassen-ID", async () => {
+    request.mockResolvedValue([]);
+    await getTimetable(1);
+    expect(request).toHaveBeenCalledWith(
+      "/classroom/1/timetable",
+    );
+  });
+
+  it("getClassrooms liest Classroom-Objekte und alte String-Antworten", async () => {
+    request.mockResolvedValue([
       { id: 1, classroomName: "10A", room: { id: 3 } },
-      { id: 2, classroomName: "10B" },
+      "10B",
     ]);
+
     expect(await getClassrooms()).toEqual([
       { id: 1, classroomName: "10A" },
-      { id: 2, classroomName: "10B" },
+      { id: null, classroomName: "10B" },
     ]);
-    expect(await getAvailableClassrooms()).toEqual(["10A", "10B"]);
+    expect(request).toHaveBeenCalledWith(
+      "/classroom/allClassrooms",
+    );
   });
 
   it("ignoriert ungültige Einträge", () => {

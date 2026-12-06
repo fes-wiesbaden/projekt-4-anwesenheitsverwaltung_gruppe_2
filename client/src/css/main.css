@@ -819,6 +819,75 @@ body {
 }
 
 
+/* RFID KARTEN */
+
+.rfid-enroll-card {
+  margin-bottom: 20px;
+  padding: 20px;
+
+  background: #ffffff;
+
+  border: 1px solid #e5e9f0;
+  border-radius: 12px;
+
+  box-shadow:
+    0 1px 3px rgba(16, 24, 40, 0.04);
+}
+
+.rfid-enroll-header {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+
+  margin-bottom: 16px;
+}
+
+.rfid-enroll-header svg {
+  margin-top: 2px;
+}
+
+.rfid-enroll-header h2 {
+  margin: 0 0 2px 0;
+
+  font-size: 18px;
+  font-weight: 600;
+
+  color: #172033;
+}
+
+.rfid-enroll-header p {
+  margin: 0;
+
+  font-size: 13px;
+  line-height: 1.5;
+
+  color: #667085;
+}
+
+.rfid-enroll-pending {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+
+  padding: 12px 16px;
+
+  background: #eaf2ff;
+  border-radius: 8px;
+
+  font-size: 14px;
+
+  color: #172033;
+}
+
+.rfid-chip-id {
+  font-family:
+    "JetBrains Mono",
+    "Consolas",
+    monospace;
+
+  letter-spacing: 0.03em;
+}
+
 /* RFID SCANS */
 
 .rfid-scan-list {

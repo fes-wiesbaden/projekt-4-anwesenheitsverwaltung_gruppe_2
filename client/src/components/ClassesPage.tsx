@@ -23,7 +23,7 @@ import {
 } from "../services/adminService";
 
 import {
-  getClassrooms,
+  getAvailableClassrooms,
   getTimetable,
 } from "../services/classroomService";
 
@@ -104,28 +104,17 @@ function ClassesPage({ isAdmin }: ClassesPageProps) {
 
     const loadClasses = async () => {
       try {
-        const [classrooms, students] = await Promise.all([
-          getClassrooms(isAdmin),
-          getMyStudents(),
-        ]);
-
-        const ids: Record<string, number> = {};
-        const rooms: Record<string, string> = {};
-
-        for (const item of classrooms) {
-          if (item.id !== null) {
-            ids[item.classroomName] = item.id;
-          }
-
-          if (item.roomLabel) {
-            rooms[item.classroomName] = item.roomLabel;
-          }
-        }
+        // Das Backend liefert Lehrkräften nur ihre zugewiesenen Klassen,
+        // Administratoren alle Klassen.
+        const [classrooms, students] =
+          await Promise.all([
+            getAvailableClassrooms(),
+            getMyStudents(),
+          ]);
 
         const list = buildClassSummaries(
-          classrooms.map((item) => item.classroomName),
+          classrooms,
           students,
-          { ids, rooms },
         );
 
         const tables: Record<

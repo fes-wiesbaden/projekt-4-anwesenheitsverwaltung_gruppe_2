@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { ApiStudent } from "../types/api";
+import type { ApiClassroomRef, ApiStudent } from "../types/api";
 import { buildClassSummaries } from "./classSummary";
 
 const student: ApiStudent = {
@@ -14,27 +14,32 @@ const student: ApiStudent = {
   },
 };
 
+const classrooms: ApiClassroomRef[] = [
+  {
+    id: 1,
+    classroomName: "10A",
+    room: { id: 1, roomName: "Klassenraum 101", roomNumber: "R101" },
+  },
+  { id: 7, classroomName: "11A", room: null },
+];
+
 describe("buildClassSummaries mit Daten aus der Klassenliste", () => {
   it("kennt auch Klassen ohne Schüler", () => {
-    const list = buildClassSummaries(["10A", "11A"], [student], {
-      ids: { "10A": 1, "11A": 7 },
-      rooms: { "11A": "Labor (L2)" },
-    });
-
-    expect(list).toEqual([
+    expect(buildClassSummaries(classrooms, [student])).toEqual([
       { name: "10A", id: 1, roomLabel: "Klassenraum 101 (R101)", studentCount: 1 },
-      { name: "11A", id: 7, roomLabel: "Labor (L2)", studentCount: 0 },
+      { name: "11A", id: 7, roomLabel: "Nicht angegeben", studentCount: 0 },
     ]);
   });
 
-  it("funktioniert weiter ohne Zusatzdaten (alter Backend-Stand)", () => {
-    const list = buildClassSummaries(["10A", "11A"], [student]);
+  it("übernimmt zusätzliche Raumangaben, wenn vorhanden", () => {
+    const list = buildClassSummaries(classrooms, [student], {
+      rooms: { "11A": "Labor (L2)" },
+    });
 
-    expect(list[0].id).toBe(1);
     expect(list[1]).toEqual({
       name: "11A",
-      id: null,
-      roomLabel: "Nicht angegeben",
+      id: 7,
+      roomLabel: "Labor (L2)",
       studentCount: 0,
     });
   });
