@@ -114,7 +114,9 @@ function App() {
             ) : currentPage === "students" ? (
               <StudentsPage />
             ) : currentPage === "classes" ? (
-              <ClassesPage />
+              <ClassesPage isAdmin={isAdmin} />
+            ) : currentPage === "rfid" && isAdmin ? (
+              <RfidPage />
             ) : currentPage === "dashboard" ? (
               <DashboardPage onOpenAttendance={() => setPage("attendance")}/>
             ) : currentPage === "reports" ? (

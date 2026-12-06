@@ -4,13 +4,23 @@ import { useEffect, useState } from "react";
 import {
   Alert,
   Box,
+  Button,
   Card,
   CardContent,
   CircularProgress,
+  IconButton,
+  Tooltip,
   Typography,
 } from "@mui/material";
 
+import DeleteOutlineIcon from "@mui/icons-material/DeleteOutlineOutlined";
+
 import { ApiError } from "../api/http";
+
+import {
+  deleteClassroom,
+  describeClassError,
+} from "../services/adminService";
 
 import {
   getAvailableClassrooms,
@@ -31,7 +41,14 @@ import {
   type ClassSummary,
 } from "../utils/classSummary";
 
-function ClassesPage() {
+import ConfirmDeleteDialog from "./admin/ConfirmDeleteDialog";
+import CreateClassDialog from "./admin/CreateClassDialog";
+
+type ClassesPageProps = {
+  isAdmin: boolean;
+};
+
+function ClassesPage({ isAdmin }: ClassesPageProps) {
   const [summaries, setSummaries] =
     useState<ClassSummary[]>([]);
 
@@ -46,11 +63,49 @@ function ClassesPage() {
   const [error, setError] =
     useState<string | null>(null);
 
+  const [reloadKey, setReloadKey] = useState(0);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [createOpen, setCreateOpen] = useState(false);
+
+  const [deleteTarget, setDeleteTarget] =
+    useState<ClassSummary | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] =
+    useState<string | null>(null);
+
+  const reload = () => {
+    setIsLoading(true);
+    setReloadKey((key) => key + 1);
+  };
+
+  const confirmDelete = async () => {
+    if (!deleteTarget || deleteTarget.id === null || deleting) {
+      return;
+    }
+
+    setDeleting(true);
+    setDeleteError(null);
+
+    try {
+      await deleteClassroom(deleteTarget.id);
+
+      setNotice(`Klasse ${deleteTarget.name} wurde gelöscht.`);
+      setDeleteTarget(null);
+      reload();
+    } catch (err) {
+      setDeleteError(describeClassError(err, "delete"));
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   useEffect(() => {
     let cancelled = false;
 
     const loadClasses = async () => {
       try {
+        // Das Backend liefert Lehrkräften nur ihre zugewiesenen Klassen,
+        // Administratoren alle Klassen.
         const [classrooms, students] =
           await Promise.all([
             getAvailableClassrooms(),
@@ -139,7 +194,7 @@ function ClassesPage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [reloadKey, isAdmin]);
 
   return (
     <section className="attendance-page page-scroll">
@@ -151,7 +206,29 @@ function ClassesPage() {
             Schülerzahl und Stundenplan.
           </p>
         </div>
+
+        {isAdmin && (
+          <Button
+            variant="contained"
+            onClick={() => {
+              setNotice(null);
+              setCreateOpen(true);
+            }}
+          >
+            Klasse anlegen
+          </Button>
+        )}
       </div>
+
+      {notice && (
+        <Alert
+          severity="success"
+          sx={{ mb: 2 }}
+          onClose={() => setNotice(null)}
+        >
+          {notice}
+        </Alert>
+      )}
 
       {error && (
         <Alert severity="error" sx={{ mb: 2 }}>
@@ -197,12 +274,44 @@ function ClassesPage() {
                 variant="outlined"
               >
                 <CardContent>
-                  <Typography
-                    variant="h6"
-                    sx={{ mb: 1 }}
+                  <Box
+                    sx={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: 1,
+                      mb: 1,
+                    }}
                   >
-                    Klasse {item.name}
-                  </Typography>
+                    <Typography variant="h6">
+                      Klasse {item.name}
+                    </Typography>
+
+                    {isAdmin && (
+                      <Tooltip
+                        title={
+                          item.id === null
+                            ? "Klassen-ID nicht verfügbar"
+                            : "Klasse löschen"
+                        }
+                      >
+                        <span>
+                          <IconButton
+                            size="small"
+                            color="error"
+                            aria-label={`Klasse ${item.name} löschen`}
+                            disabled={item.id === null}
+                            onClick={() => {
+                              setDeleteError(null);
+                              setDeleteTarget(item);
+                            }}
+                          >
+                            <DeleteOutlineIcon fontSize="small" />
+                          </IconButton>
+                        </span>
+                      </Tooltip>
+                    )}
+                  </Box>
 
                   <Typography
                     variant="body2"
@@ -267,6 +376,34 @@ function ClassesPage() {
           })}
         </Box>
       )}
+
+      {createOpen && (
+        <CreateClassDialog
+          onClose={() => setCreateOpen(false)}
+          onCreated={(name) => {
+            setCreateOpen(false);
+            setNotice(`Klasse ${name} wurde angelegt.`);
+            reload();
+          }}
+        />
+      )}
+
+      <ConfirmDeleteDialog
+        open={deleteTarget !== null}
+        title="Klasse löschen?"
+        message={
+          deleteTarget
+            ? `Klasse ${deleteTarget.name} wird dauerhaft gelöscht.` +
+              (deleteTarget.studentCount > 0
+                ? ` Ihr sind noch ${deleteTarget.studentCount} Schüler zugeordnet.`
+                : "")
+            : ""
+        }
+        busy={deleting}
+        error={deleteError}
+        onConfirm={confirmDelete}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </section>
   );
 }
